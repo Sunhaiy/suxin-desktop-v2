@@ -39,8 +39,11 @@ export function PinWindow() {
   }, [textBox])
 
   const onDown = (e: PointerEvent) => {
+    if (e.button === 1) {
+      e.preventDefault()
+      return window.suxin.pinClose()
+    }
     if (e.button !== 0) return
-    e.currentTarget.setPointerCapture(e.pointerId)
     drag.current = { dx: e.screenX - window.screenX, dy: e.screenY - window.screenY }
   }
   const onMove = (e: PointerEvent) => {
@@ -65,6 +68,19 @@ export function PinWindow() {
       onWheel={onWheel}
     >
       {src && <img src={src} draggable={false} alt="" />}
+      <button
+        type="button"
+        className="pin-close"
+        title="关闭 (Esc / 双击)"
+        onPointerDown={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation()
+          window.suxin.pinClose()
+        }}
+      >
+        ×
+      </button>
       {textBox && (
         <div
           onPointerDown={(e) => e.stopPropagation()}

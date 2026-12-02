@@ -94,7 +94,10 @@ export function registerPinIpc() {
     const pin = pinFor(e.sender)
     if (pin) pin.win.setOpacity(Math.min(1, Math.max(0.2, pin.win.getOpacity() + (Number(delta) || 0))))
   })
-  ipcMain.on('pin:close', (e) => pinFor(e.sender)?.win.close())
+  ipcMain.on('pin:close', (e) => {
+    const pin = pinFor(e.sender)
+    if (pin && !pin.win.isDestroyed()) pin.win.destroy()
+  })
   ipcMain.on('pin:menu', (e) => {
     const pin = pinFor(e.sender)
     if (!pin) return
@@ -131,7 +134,7 @@ export function registerPinIpc() {
       { label: '原始大小', click: () => applyZoom(pin, 1, 0, 0) },
       { label: '不透明度 100%', click: () => pin.win.setOpacity(1) },
       { type: 'separator' },
-      { label: '关闭', click: () => pin.win.close() }
+      { label: '关闭', click: () => !pin.win.isDestroyed() && pin.win.destroy() }
     ]).popup({ window: pin.win })
   })
 }

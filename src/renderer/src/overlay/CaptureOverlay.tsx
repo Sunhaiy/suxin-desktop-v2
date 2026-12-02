@@ -287,6 +287,11 @@ export function CaptureOverlay() {
   // ---- keyboard ----
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return
+      if (e.target instanceof HTMLElement && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT')) {
+        if (e.key === 'Escape' && editing) setEditing(null)
+        return
+      }
       if (editing) {
         if (e.key === 'Escape') setEditing(null)
         return // textarea handles the rest
@@ -478,9 +483,14 @@ export function CaptureOverlay() {
           onChange={(e) => setEditing({ ...editing, value: e.target.value })}
           onPointerDown={(e) => e.stopPropagation()}
           onKeyDown={(e) => {
+            e.stopPropagation()
+            if (e.nativeEvent.isComposing) return
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault()
               commitText()
+            } else if (e.key === 'Escape') {
+              e.preventDefault()
+              setEditing(null)
             }
           }}
           style={{ left: editing.at[0], top: editing.at[1], color: stroke, font: `600 ${textSize(width)}px ${FONT}`, lineHeight: 1.3 }}
