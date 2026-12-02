@@ -142,13 +142,18 @@ export function CaptureOverlay() {
       setEditing(null)
       setBusy(false)
       setOcrPanel(null)
-      requestAnimationFrame(() => window.suxin.captureReady())
+      // Wait two animation frames so the canvas pixels are committed to the GPU before showing the window.
+      requestAnimationFrame(() => requestAnimationFrame(() => window.suxin.captureReady()))
     }
 
     const offStart = window.suxin.on('capture-start', ({ mode: m, active: isActive, frame: f }) => {
       startSession(f, m, isActive)
     })
     const offReset = window.suxin.on('capture-reset', () => {
+      if (bgRef.current) {
+        const ctx = bgRef.current.getContext('2d')
+        ctx?.clearRect(0, 0, bgRef.current.width, bgRef.current.height)
+      }
       setFrame(null)
       setSel(null)
       setDrag(null)

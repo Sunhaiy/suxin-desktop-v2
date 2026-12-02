@@ -120,7 +120,9 @@ export async function openCaptureOverlay(mode: CaptureMode, delayMs = 0) {
 export function showOverlay(webContentsId: number) {
   const o = overlays.get(webContentsId)
   if (!o || o.win.isDestroyed() || o.win.isVisible()) return
-  o.win.setBounds(o.display.bounds)
+  const b = o.win.getBounds()
+  const d = o.display.bounds
+  if (b.x !== d.x || b.y !== d.y || b.width !== d.width || b.height !== d.height) o.win.setBounds(d)
   o.win.show()
   if (screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id === o.display.id) o.win.focus()
 }
