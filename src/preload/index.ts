@@ -7,6 +7,8 @@ const allowedEvents: (keyof MainEvents)[] = [
   'settings-changed',
   'player-command',
   'captures-changed',
+  'capture-start',
+  'capture-reset',
   'record-status',
   'record-command',
   'wallpapers-changed',

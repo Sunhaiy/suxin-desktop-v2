@@ -1,76 +1,114 @@
 import { BrowserWindow, screen, type Display } from 'electron'
 import type { CaptureFinish, CaptureFrame, CaptureMode } from '@shared/ipc-types'
-import { grabDisplays, type DisplayFrame } from '../modules/capture/grab'
+import { grabDisplays } from '../modules/capture/grab'
 import { deliverCapture } from '../modules/capture/output'
 import { startRegionRecording } from '../modules/record/recorder'
 import { loadPage, secureWebPrefs } from './common'
 
-interface Overlay {
+interface Pooled {
   win: BrowserWindow
   display: Display
-  frame: DisplayFrame | null
-  frameReady: Promise<DisplayFrame | null>
+  loaded: boolean
 }
 
-/** Keyed by the overlay's webContents id, so IPC from an overlay finds its own display. */
-const overlays = new Map<number, Overlay>()
+interface ActiveOverlay {
+  win: BrowserWindow
+  display: Display
+  frame: CaptureFrame
+  mode: CaptureMode
+  active: boolean
+}
+
+/** Pre-warmed hidden overlay windows keyed by display.id for instant startup. */
+const pool = new Map<number, Pooled>()
+/** Active capture overlays keyed by webContents.id. */
+const overlays = new Map<number, ActiveOverlay>()
 let busy = false
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+function ensurePooled(display: Display): Pooled {
+  const existing = pool.get(display.id)
+  if (existing && !existing.win.isDestroyed()) {
+    existing.display = display
+    existing.win.setBounds(display.bounds)
+    return existing
+  }
+  const win = new BrowserWindow({
+    ...display.bounds,
+    frame: false,
+    transparent: false,
+    backgroundColor: '#000000',
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    hasShadow: false,
+    alwaysOnTop: true,
+    enableLargerThanScreen: true,
+    show: false,
+    webPreferences: secureWebPrefs
+  })
+  win.setAlwaysOnTop(true, 'screen-saver')
+  win.setBounds(display.bounds)
+  const entry: Pooled = { win, display, loaded: false }
+  pool.set(display.id, entry)
+  const wcId = win.webContents.id
+  win.webContents.once('did-finish-load', () => {
+    entry.loaded = true
+  })
+  win.on('closed', () => {
+    if (pool.get(display.id) === entry) pool.delete(display.id)
+    overlays.delete(wcId)
+  })
+  loadPage(win, 'overlay')
+  return entry
+}
+
+/** Pre-creates hidden overlay windows after app startup so the first capture is fast. */
+export function warmOverlays() {
+  for (const d of screen.getAllDisplays()) ensurePooled(d)
+}
+
+export function shutdownOverlays() {
+  for (const { win } of [...pool.values()]) if (!win.isDestroyed()) win.destroy()
+  pool.clear()
+  overlays.clear()
+}
+
 /**
- * Freezes all displays, then covers each one with an overlay that shows its frozen frame.
- * Overlay windows boot in parallel with the screen grab so startup feels instant, and stay
- * hidden until their renderer has painted the frame (capture:ready).
+ * Freezes all displays using native BitBlt, then pushes the frozen frame into pre-warmed
+ * overlay windows. The overlay stays hidden until its renderer paints the frame (capture:ready).
  */
 export async function openCaptureOverlay(mode: CaptureMode, delayMs = 0) {
   if (busy || overlays.size) return
   busy = true
   try {
-    const displays = screen.getAllDisplays()
-    const active = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+    if (delayMs > 0) await sleep(delayMs)
+    const frames = await grabDisplays()
+    const activeDisplay = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
 
-    // Grab the desktop (or wait for optional delay) while overlay windows load in parallel.
-    const framesPromise = (async () => {
-      if (delayMs > 0) await sleep(delayMs)
-      return grabDisplays()
-    })()
+    for (const f of frames.values()) {
+      const pooled = ensurePooled(f.display)
+      const capFrame: CaptureFrame = {
+        width: f.width,
+        height: f.height,
+        scale: f.display.scaleFactor,
+        data: f.bitmap,
+        windows: f.windows
+      }
+      const isActive = f.display.id === activeDisplay.id
+      const id = pooled.win.webContents.id
+      overlays.set(id, { win: pooled.win, display: f.display, frame: capFrame, mode, active: isActive })
 
-    for (const display of displays) {
-      const win = new BrowserWindow({
-        ...display.bounds,
-        frame: false,
-        transparent: false,
-        backgroundColor: '#000000',
-        resizable: false,
-        movable: false,
-        minimizable: false,
-        maximizable: false,
-        fullscreenable: false,
-        skipTaskbar: true,
-        hasShadow: false,
-        alwaysOnTop: true,
-        enableLargerThanScreen: true,
-        show: false,
-        webPreferences: secureWebPrefs
-      })
-      win.setAlwaysOnTop(true, 'screen-saver')
-      win.setBounds(display.bounds)
-      const id = win.webContents.id
-      const frameReady = framesPromise.then((map) => {
-        const f = map.get(display.id) ?? null
-        const entry = overlays.get(id)
-        if (entry) entry.frame = f
-        return f
-      })
-      overlays.set(id, { win, display, frame: null, frameReady })
-      win.on('closed', () => overlays.delete(id))
-      loadPage(win, 'overlay', { mode, active: String(display.id === active.id) })
+      if (pooled.loaded) {
+        pooled.win.webContents.send('capture-start', { mode, active: isActive, frame: capFrame })
+      }
       // Fallback in case the renderer never reports ready.
-      setTimeout(() => showOverlay(id), 2500)
+      setTimeout(() => showOverlay(id), 1500)
     }
-
-    await framesPromise
   } catch (err) {
     console.error('[capture] failed to start', err)
     closeCaptureOverlay()
@@ -82,27 +120,24 @@ export async function openCaptureOverlay(mode: CaptureMode, delayMs = 0) {
 export function showOverlay(webContentsId: number) {
   const o = overlays.get(webContentsId)
   if (!o || o.win.isDestroyed() || o.win.isVisible()) return
-  o.win.show()
   o.win.setBounds(o.display.bounds)
+  o.win.show()
   if (screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id === o.display.id) o.win.focus()
 }
 
-export async function getOverlayFrame(webContentsId: number): Promise<CaptureFrame | null> {
+export function getOverlayFrame(webContentsId: number): (CaptureFrame & { mode?: CaptureMode; active?: boolean }) | null {
   const o = overlays.get(webContentsId)
   if (!o) return null
-  const f = o.frame ?? (await o.frameReady)
-  if (!f) return null
-  return {
-    width: f.width,
-    height: f.height,
-    scale: f.display.scaleFactor,
-    data: f.bitmap,
-    windows: f.windows
-  }
+  return { ...o.frame, mode: o.mode, active: o.active }
 }
 
 export function closeCaptureOverlay() {
-  for (const { win } of [...overlays.values()]) if (!win.isDestroyed()) win.destroy()
+  for (const { win } of [...overlays.values()]) {
+    if (!win.isDestroyed()) {
+      win.hide()
+      win.webContents.send('capture-reset', null)
+    }
+  }
   overlays.clear()
 }
 

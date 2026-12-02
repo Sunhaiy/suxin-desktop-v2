@@ -282,6 +282,8 @@ export interface MainEvents {
   'settings-changed': Settings
   'player-command': 'playPause' | 'next' | 'prev'
   'captures-changed': CaptureItem[]
+  'capture-start': { mode: CaptureMode; active: boolean; frame: CaptureFrame }
+  'capture-reset': null
   'record-status': RecordStatus
   /** Sent to the recorder window. */
   'record-command': 'stop' | 'cancel' | 'pause' | 'resume' | 'toggleMic'

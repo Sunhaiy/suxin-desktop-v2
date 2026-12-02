@@ -19,7 +19,7 @@ import {
 } from '@hugeicons/core-free-icons'
 import { Icon } from '@/components/Icon'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactElement } from 'react'
-import type { CaptureAction, CaptureFrame } from '@shared/ipc-types'
+import type { CaptureAction, CaptureFrame, CaptureMode } from '@shared/ipc-types'
 import { drawShapes, FONT, hitShape, moveShape, norm, textSize, type Box, type Pt, type Shape, type Tool } from './draw'
 
 type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'
@@ -30,11 +30,6 @@ type Drag =
   | { kind: 'draw' }
   | { kind: 'moveShape'; idx: number; origin: Pt; start: Shape }
 
-const params = new URLSearchParams(location.search)
-const MODE = params.get('mode') ?? 'region'
-const ACTIVE = params.get('active') === 'true'
-/** Picking a region to record: no annotation tools, the only action is “start recording”. */
-const RECORD = MODE === 'record'
 const COLORS = ['#e81123', '#ffb900', '#16c60c', '#0078d4', '#ffffff', '#000000']
 const WIDTHS = [2, 4, 8]
 const MAG_COLS = 15
@@ -106,6 +101,8 @@ export function CaptureOverlay() {
   const toolbarRef = useRef<HTMLDivElement>(null)
   const textRef = useRef<HTMLTextAreaElement>(null)
 
+  const [mode, setMode] = useState<CaptureMode>('region')
+  const [active, setActive] = useState(false)
   const [frame, setFrame] = useState<{ scale: number; windows: Box[] } | null>(null)
   const [sel, setSel] = useState<Box | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -122,20 +119,58 @@ export function CaptureOverlay() {
   const [copiedColor, setCopiedColor] = useState(false)
   const [ocrPanel, setOcrPanel] = useState<{ loading: boolean; title: string; text: string; translated?: string } | null>(null)
 
+  const isRecord = mode === 'record'
   const W = window.innerWidth
   const H = window.innerHeight
   const scale = frame?.scale ?? window.devicePixelRatio
 
-  // ---- load the frozen frame, then tell main we can be shown ----
+  // ---- load the frozen frame (or receive pre-warmed capture-start), then tell main we can be shown ----
   useEffect(() => {
-    window.suxin.getCaptureFrame().then((f) => {
-      if (!f || !bgRef.current) return window.suxin.closeCapture()
+    const startSession = (f: CaptureFrame, m: CaptureMode, isActive: boolean) => {
+      if (!bgRef.current) return
       paintFrame(bgRef.current, f)
       const windows = f.windows.map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height }))
+      setMode(m)
+      setActive(isActive)
       setFrame({ scale: f.scale, windows })
-      if (MODE === 'full' && ACTIVE) setSel({ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight })
+      setSel(m === 'full' && isActive ? { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight } : null)
+      setDrag(null)
+      setMouse(null)
+      setTool(null)
+      setShapes([])
+      setSelectedShape(-1)
+      setEditing(null)
+      setBusy(false)
+      setOcrPanel(null)
       requestAnimationFrame(() => window.suxin.captureReady())
+    }
+
+    const offStart = window.suxin.on('capture-start', ({ mode: m, active: isActive, frame: f }) => {
+      startSession(f, m, isActive)
     })
+    const offReset = window.suxin.on('capture-reset', () => {
+      setFrame(null)
+      setSel(null)
+      setDrag(null)
+      setMouse(null)
+      setTool(null)
+      setShapes([])
+      setSelectedShape(-1)
+      setEditing(null)
+      setBusy(false)
+      setOcrPanel(null)
+    })
+
+    window.suxin.getCaptureFrame().then((f) => {
+      if (!f) return
+      const ext = f as CaptureFrame & { mode?: CaptureMode; active?: boolean }
+      startSession(f, ext.mode ?? 'region', ext.active ?? false)
+    })
+
+    return () => {
+      offStart()
+      offReset()
+    }
   }, [])
 
   // ---- annotation layer ----
@@ -252,7 +287,7 @@ export function CaptureOverlay() {
         return // textarea handles the rest
       }
       if (e.key === 'Escape') return close()
-      if (RECORD) {
+      if (isRecord) {
         if (e.key === 'Enter') void finish('record')
         else if (sel && e.key.startsWith('Arrow')) {
           e.preventDefault()
@@ -289,7 +324,7 @@ export function CaptureOverlay() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [editing, finish, color, sel, selectedShape, W, H])
+  }, [editing, finish, color, sel, selectedShape, isRecord, W, H])
 
   useEffect(() => {
     if (editing) setTimeout(() => textRef.current?.focus(), 0)
@@ -393,7 +428,7 @@ export function CaptureOverlay() {
   if (sel && tbTop + tbSize.h > H - 8) tbTop = sel.y - tbSize.h - 8
   if (sel && tbTop < 8) tbTop = sel.y + sel.h - tbSize.h - 8
   const tbLeft = sel ? Math.min(Math.max(sel.x + sel.w - tbSize.w, 8), W - tbSize.w - 8) : 0
-  const showMagnifier = ACTIVE && mouse && frame && !tool && (!sel || drag?.kind === 'new' || drag?.kind === 'resize')
+  const showMagnifier = active && mouse && frame && !tool && (!sel || drag?.kind === 'new' || drag?.kind === 'resize')
   const [colorHex, colorRgb] = (color ?? '|').split('|')
   const magW = MAG_COLS * MAG_ZOOM
   const magH = MAG_ROWS * MAG_ZOOM
@@ -404,7 +439,7 @@ export function CaptureOverlay() {
       onPointerDown={onDown}
       onPointerMove={onMove}
       onPointerUp={onUp}
-      onDoubleClick={(e) => sel && inside(sel, pt(e)) && !tool && finish(RECORD ? 'record' : 'copy')}
+      onDoubleClick={(e) => sel && inside(sel, pt(e)) && !tool && finish(isRecord ? 'record' : 'copy')}
       onContextMenu={(e) => e.preventDefault()}
       style={{ cursor: tool ? 'crosshair' : drag?.kind === 'resize' ? cursors[drag.handle] : undefined }}
     >
@@ -467,13 +502,13 @@ export function CaptureOverlay() {
         </div>
       )}
 
-      {!sel && ACTIVE && frame && !drag && (
+      {!sel && active && frame && !drag && (
         <div className="cap-hint">
-          {RECORD ? '拖动框选要录制的区域，或单击选择窗口' : MODE === 'window' ? '单击选择窗口' : '拖动框选区域，或单击选择窗口'} · Esc 退出
+          {isRecord ? '拖动框选要录制的区域，或单击选择窗口' : mode === 'window' ? '单击选择窗口' : '拖动框选区域，或单击选择窗口'} · Esc 退出
         </div>
       )}
 
-      {showToolbar && RECORD && (
+      {showToolbar && isRecord && (
         <div ref={toolbarRef} className="cap-toolbar" style={{ left: tbLeft, top: tbTop }} onPointerDown={(e) => e.stopPropagation()}>
           <span className="muted" style={{ padding: '0 8px', fontSize: 'var(--ant-font-size-sm)' }}>
             {Math.round(sel!.w * scale)} × {Math.round(sel!.h * scale)} · Enter 开始
@@ -487,7 +522,7 @@ export function CaptureOverlay() {
         </div>
       )}
 
-      {showToolbar && !RECORD && (
+      {showToolbar && !isRecord && (
         <div ref={toolbarRef} className="cap-toolbar" style={{ left: tbLeft, top: tbTop }} onPointerDown={(e) => e.stopPropagation()}>
           {tools.map(([key, label, icon]) => (
             <Tooltip key={key} title={label}>

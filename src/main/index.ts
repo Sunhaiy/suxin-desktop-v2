@@ -5,6 +5,7 @@ import { applySettingsSideEffects, registerIpc } from './ipc'
 import { createTray } from './tray'
 import { broadcast, getSystemInfo } from './windows/common'
 import { createMainWindow, markQuitting, refreshTitleBarOverlay, showMainWindow } from './windows/mainWindow'
+import { shutdownOverlays, warmOverlays } from './windows/captureOverlay'
 import { globalShortcut } from 'electron'
 import { registerProtocol, registerSchemes } from './protocol'
 import { initWallpapers, shutdownWallpapers } from './modules/wallpaper/manager'
@@ -33,6 +34,7 @@ if (!app.requestSingleInstanceLock()) {
     createTray()
     const failed = registerHotkeys(settings.hotkeys)
     if (failed.length) console.warn('[hotkeys] failed to register:', failed.join(', '))
+    setTimeout(() => warmOverlays(), 1000)
 
     const pushSystem = () => {
       refreshTitleBarOverlay()
@@ -51,6 +53,7 @@ if (!app.requestSingleInstanceLock()) {
     shutdownWallpapers()
     shutdownSsh()
     shutdownObs()
+    shutdownOverlays()
   })
   // Stay alive in the tray when all windows are closed.
   app.on('window-all-closed', () => {})
