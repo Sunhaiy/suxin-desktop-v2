@@ -1,6 +1,7 @@
 import { BrowserWindow, screen, type Display } from 'electron'
 import type { CaptureFinish, CaptureFrame, CaptureMode } from '@shared/ipc-types'
 import { grabDisplays } from '../modules/capture/grab'
+import { disableWindowTransitions } from '../modules/capture/win32'
 import { deliverCapture } from '../modules/capture/output'
 import { startRegionRecording } from '../modules/record/recorder'
 import { loadPage, secureWebPrefs } from './common'
@@ -53,6 +54,7 @@ function ensurePooled(display: Display): Pooled {
   })
   win.setAlwaysOnTop(true, 'screen-saver')
   win.setBounds(display.bounds)
+  disableWindowTransitions(win.getNativeWindowHandle())
   const entry: Pooled = { win, display, loaded: false }
   pool.set(display.id, entry)
   const wcId = win.webContents.id

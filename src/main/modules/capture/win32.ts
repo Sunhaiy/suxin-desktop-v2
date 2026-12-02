@@ -8,6 +8,7 @@ export interface ScreenRect {
 }
 
 const GW_HWNDNEXT = 2
+const DWMWA_TRANSITIONS_FORCEDISABLED = 3
 const DWMWA_EXTENDED_FRAME_BOUNDS = 9
 const DWMWA_CLOAKED = 14
 const SRCCOPY = 0x00cc0020
@@ -48,6 +49,7 @@ function load() {
     ReleaseDC: user32.func('ReleaseDC', 'int', ['intptr_t', 'intptr_t']),
     DwmRect: dwmapi.func('DwmGetWindowAttribute', 'long', [HWND, 'uint32', koffi.out(koffi.pointer(RECT)), 'uint32']),
     DwmInt: dwmapi.func('DwmGetWindowAttribute', 'long', [HWND, 'uint32', koffi.out(koffi.pointer('int')), 'uint32']),
+    DwmSetInt: dwmapi.func('DwmSetWindowAttribute', 'long', ['intptr_t', 'uint32', 'void *', 'uint32']),
     CreateCompatibleDC: gdi32.func('CreateCompatibleDC', 'intptr_t', ['intptr_t']),
     DeleteDC: gdi32.func('DeleteDC', 'bool', ['intptr_t']),
     CreateCompatibleBitmap: gdi32.func('CreateCompatibleBitmap', 'intptr_t', ['intptr_t', 'int', 'int']),
@@ -105,6 +107,16 @@ export function listWindowRects(): ScreenRect[] {
     hwnd = a.GetWindow(hwnd, GW_HWNDNEXT)
   }
   return out
+}
+
+/** Disables Windows DWM open/close zoom & fade animations so the capture overlay appears instantaneously. */
+export function disableWindowTransitions(nativeHandle: Buffer) {
+  const a = getApi()
+  if (!a) return
+  const hwnd = nativeHandle.length >= 8 ? Number(nativeHandle.readBigUInt64LE(0)) : nativeHandle.readUInt32LE(0)
+  const val = Buffer.alloc(4)
+  val.writeInt32LE(1, 0)
+  a.DwmSetInt(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, val, 4)
 }
 
 /**
