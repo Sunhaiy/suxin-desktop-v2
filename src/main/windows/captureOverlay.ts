@@ -1,4 +1,4 @@
-import { BrowserWindow, screen } from 'electron'
+import { BrowserWindow, screen, type Display } from 'electron'
 import type { CaptureFinish, CaptureFrame, CaptureMode } from '@shared/ipc-types'
 import { grabDisplays, type DisplayFrame } from '../modules/capture/grab'
 import { deliverCapture } from '../modules/capture/output'
@@ -8,7 +8,9 @@ import { loadPage, secureWebPrefs } from './common'
 
 interface Overlay {
   win: BrowserWindow
-  frame: DisplayFrame
+  display: Display
+  frame: DisplayFrame | null
+  frameReady: Promise<DisplayFrame | null>
 }
 
 /** Keyed by the overlay's webContents id, so IPC from an overlay finds its own display. */
@@ -20,8 +22,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /**
  * Freezes all displays, then covers each one with an overlay that shows its frozen frame.
- * The overlay stays hidden until its renderer has painted the frame (capture:ready),
- * so the user never sees a flash of the live desktop.
+ * Overlay windows boot in parallel with the screen grab so startup feels instant, and stay
+ * hidden until their renderer has painted the frame (capture:ready).
  */
 export async function openCaptureOverlay(mode: CaptureMode, delayMs = 0) {
   if (busy || overlays.size) return
@@ -30,14 +32,17 @@ export async function openCaptureOverlay(mode: CaptureMode, delayMs = 0) {
     const main = getMainWindow()
     restoreMain = !!main?.isVisible() && !main.isMinimized()
     if (restoreMain) main!.hide()
-    // Give DWM time to finish the hide animation before freezing the screen.
-    await sleep(delayMs + (restoreMain ? 220 : 0))
 
-    const frames = await grabDisplays()
+    const displays = screen.getAllDisplays()
     const active = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
 
-    for (const frame of frames.values()) {
-      const { display } = frame
+    // Grab the desktop after DWM finishes hiding the main window, while overlay windows load in parallel.
+    const framesPromise = (async () => {
+      await sleep(delayMs + (restoreMain ? 120 : 0))
+      return grabDisplays()
+    })()
+
+    for (const display of displays) {
       const win = new BrowserWindow({
         ...display.bounds,
         frame: false,
@@ -58,12 +63,20 @@ export async function openCaptureOverlay(mode: CaptureMode, delayMs = 0) {
       win.setAlwaysOnTop(true, 'screen-saver')
       win.setBounds(display.bounds)
       const id = win.webContents.id
-      overlays.set(id, { win, frame })
+      const frameReady = framesPromise.then((map) => {
+        const f = map.get(display.id) ?? null
+        const entry = overlays.get(id)
+        if (entry) entry.frame = f
+        return f
+      })
+      overlays.set(id, { win, display, frame: null, frameReady })
       win.on('closed', () => overlays.delete(id))
       loadPage(win, 'overlay', { mode, active: String(display.id === active.id) })
       // Fallback in case the renderer never reports ready.
-      setTimeout(() => showOverlay(id), 2000)
+      setTimeout(() => showOverlay(id), 2500)
     }
+
+    await framesPromise
   } catch (err) {
     console.error('[capture] failed to start', err)
     closeCaptureOverlay()
@@ -76,20 +89,22 @@ export function showOverlay(webContentsId: number) {
   const o = overlays.get(webContentsId)
   if (!o || o.win.isDestroyed() || o.win.isVisible()) return
   o.win.show()
-  o.win.setBounds(o.frame.display.bounds)
-  if (screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id === o.frame.display.id) o.win.focus()
+  o.win.setBounds(o.display.bounds)
+  if (screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id === o.display.id) o.win.focus()
 }
 
-export function getOverlayFrame(webContentsId: number): CaptureFrame | null {
+export async function getOverlayFrame(webContentsId: number): Promise<CaptureFrame | null> {
   const o = overlays.get(webContentsId)
   if (!o) return null
-  const { width, height } = o.frame.image.getSize()
+  const f = o.frame ?? (await o.frameReady)
+  if (!f) return null
+  const { width, height } = f.image.getSize()
   return {
     width,
     height,
-    scale: o.frame.display.scaleFactor,
-    data: o.frame.image.toBitmap(),
-    windows: o.frame.windows
+    scale: f.display.scaleFactor,
+    data: f.image.toBitmap(),
+    windows: f.windows
   }
 }
 
@@ -103,13 +118,13 @@ export function closeCaptureOverlay() {
 export async function finishCapture(webContentsId: number, result: CaptureFinish) {
   const o = overlays.get(webContentsId)
   if (!o) return
-  const b = o.frame.display.bounds
+  const b = o.display.bounds
   if (result.action === 'record') {
     // Keep the main window hidden; the recorder restores it when the recording ends.
     const restore = restoreMain
     restoreMain = false
     closeCaptureOverlay()
-    return startRegionRecording(o.frame.display, result.rect, restore)
+    return startRegionRecording(o.display, result.rect, restore)
   }
   const screenRect = { x: b.x + result.rect.x, y: b.y + result.rect.y, width: result.rect.width, height: result.rect.height }
   closeCaptureOverlay()

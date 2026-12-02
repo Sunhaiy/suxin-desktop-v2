@@ -70,6 +70,10 @@ export function buildTheme(a: Appearance, dark: boolean): ThemeConfig {
         groupTitleColor: dark ? 'rgba(255, 255, 255, 0.45)' : 'rgba(0, 0, 0, 0.45)'
       },
       Segmented: { itemSelectedColor: dark ? '#ffffff' : 'rgba(0, 0, 0, 0.88)' },
+      Tooltip: {
+        colorBgSpotlight: dark ? s.elevated : 'rgba(0, 0, 0, 0.85)',
+        colorTextLightSolid: '#ffffff'
+      },
       Slider: {
         trackBg: a.colorPrimary,
         trackHoverBg: a.colorPrimary,

@@ -90,13 +90,11 @@ function paintFrame(canvas: HTMLCanvasElement, frame: CaptureFrame) {
   canvas.height = frame.height
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!
   const img = ctx.createImageData(frame.width, frame.height)
-  const src = frame.data
-  const dst = img.data
-  for (let i = 0; i < dst.length; i += 4) {
-    dst[i] = src[i + 2]
-    dst[i + 1] = src[i + 1]
-    dst[i + 2] = src[i]
-    dst[i + 3] = 255
+  const src32 = new Uint32Array(frame.data.buffer, frame.data.byteOffset, frame.data.byteLength >> 2)
+  const dst32 = new Uint32Array(img.data.buffer)
+  for (let i = 0; i < dst32.length; i++) {
+    const px = src32[i]
+    dst32[i] = ((px & 0xff) << 16) | (px & 0x0000ff00) | ((px >>> 16) & 0xff) | 0xff000000
   }
   ctx.putImageData(img, 0, 0)
 }
