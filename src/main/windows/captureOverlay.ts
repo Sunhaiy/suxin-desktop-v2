@@ -3,7 +3,6 @@ import type { CaptureFinish, CaptureFrame, CaptureMode } from '@shared/ipc-types
 import { grabDisplays, type DisplayFrame } from '../modules/capture/grab'
 import { deliverCapture } from '../modules/capture/output'
 import { startRegionRecording } from '../modules/record/recorder'
-import { getMainWindow } from './mainWindow'
 import { loadPage, secureWebPrefs } from './common'
 
 interface Overlay {
@@ -16,7 +15,6 @@ interface Overlay {
 /** Keyed by the overlay's webContents id, so IPC from an overlay finds its own display. */
 const overlays = new Map<number, Overlay>()
 let busy = false
-let restoreMain = false
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -29,16 +27,12 @@ export async function openCaptureOverlay(mode: CaptureMode, delayMs = 0) {
   if (busy || overlays.size) return
   busy = true
   try {
-    const main = getMainWindow()
-    restoreMain = !!main?.isVisible() && !main.isMinimized()
-    if (restoreMain) main!.hide()
-
     const displays = screen.getAllDisplays()
     const active = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
 
-    // Grab the desktop after DWM finishes hiding the main window, while overlay windows load in parallel.
+    // Grab the desktop (or wait for optional delay) while overlay windows load in parallel.
     const framesPromise = (async () => {
-      await sleep(delayMs + (restoreMain ? 120 : 0))
+      if (delayMs > 0) await sleep(delayMs)
       return grabDisplays()
     })()
 
@@ -110,8 +104,6 @@ export async function getOverlayFrame(webContentsId: number): Promise<CaptureFra
 export function closeCaptureOverlay() {
   for (const { win } of [...overlays.values()]) if (!win.isDestroyed()) win.destroy()
   overlays.clear()
-  if (restoreMain) getMainWindow()?.show()
-  restoreMain = false
 }
 
 export async function finishCapture(webContentsId: number, result: CaptureFinish) {
@@ -119,11 +111,8 @@ export async function finishCapture(webContentsId: number, result: CaptureFinish
   if (!o) return
   const b = o.display.bounds
   if (result.action === 'record') {
-    // Keep the main window hidden; the recorder restores it when the recording ends.
-    const restore = restoreMain
-    restoreMain = false
     closeCaptureOverlay()
-    return startRegionRecording(o.display, result.rect, restore)
+    return startRegionRecording(o.display, result.rect)
   }
   const screenRect = { x: b.x + result.rect.x, y: b.y + result.rect.y, width: result.rect.width, height: result.rect.height }
   closeCaptureOverlay()
