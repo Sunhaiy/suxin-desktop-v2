@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>时光</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    display: grid; place-items: center; color: #fff;
+    font-family: "Noto Sans SC Variable", "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    background: linear-gradient(120deg, #1d2b64, #5b2a86, #c94b4b, #1d2b64);
+    background-size: 400% 400%; animation: flow 60s ease infinite;
+  }
+  @keyframes flow { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+  .wrap { text-align: center; transform: translateY(-4vh); }
+  .time { font-size: 16vw; font-weight: 200; letter-spacing: -0.02em; line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 10px 60px rgba(0,0,0,.25); }
+  .time .sep { opacity: .55; animation: blink 2s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: .15; } }
+  .date { margin-top: 2.2vh; font-size: 1.6vw; letter-spacing: .5em; opacity: .8; font-weight: 300; }
+  .line { width: 6vw; height: 1px; margin: 3vh auto 0; background: rgba(255,255,255,.5); }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="time" id="t"></div>
+    <div class="line"></div>
+    <div class="date" id="d"></div>
+  </div>
+<script>
+  const week = ['日', '一', '二', '三', '四', '五', '六']
+  const p = (n) => String(n).padStart(2, '0')
+  function tick() {
+    const n = new Date()
+    document.getElementById('t').innerHTML = `${p(n.getHours())}<span class="sep">:</span>${p(n.getMinutes())}`
+    document.getElementById('d').textContent = `${n.getMonth() + 1}月${n.getDate()}日 · 星期${week[n.getDay()]}`
+  }
+  tick()
+  setInterval(tick, 1000)
+</script>
+</body>
+</html>

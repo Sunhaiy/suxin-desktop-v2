@@ -1,0 +1,313 @@
+/*
+ * All colours, radii, shadows and motion come from Ant Design's CSS variables (--ant-*),
+ * so the theme settings drive every surface. Only the glass tint is defined here.
+ */
+:root {
+  --sx-ease: var(--ant-motion-ease-in-out, cubic-bezier(0.645, 0.045, 0.355, 1));
+  --sx-dur: var(--ant-motion-duration-mid, 0.2s);
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+  font-family: "Noto Sans SC Variable", -apple-system, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  font-weight: var(--sx-font-weight, 400);
+}
+* {
+  box-sizing: border-box;
+}
+.app-root {
+  height: 100%;
+  font-family: var(--ant-font-family);
+  font-size: var(--ant-font-size);
+  font-weight: var(--sx-font-weight, 400);
+  color: var(--ant-color-text);
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--ant-color-fill-secondary);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 6px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--ant-color-fill);
+}
+.sx-icon {
+  flex-shrink: 0;
+  vertical-align: -0.18em;
+}
+
+/* ---------- Shell ---------- */
+.app {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  grid-template-rows: 52px 1fr;
+  height: 100%;
+  background: var(--sx-chrome);
+}
+.topbar {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 220px 1fr auto;
+  align-items: center;
+  gap: 16px;
+  /* right side leaves room for the native window buttons */
+  padding: 0 152px 0 20px;
+  -webkit-app-region: drag;
+  position: relative;
+}
+.topbar-search {
+  width: min(440px, 100%);
+  -webkit-app-region: no-drag;
+}
+.topbar-avatar {
+  -webkit-app-region: no-drag;
+}
+.sidebar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 8px 12px;
+  min-width: 0;
+  overflow: auto;
+}
+.sidebar .ant-menu {
+  border: none !important;
+}
+.side-bottom {
+  margin-top: auto;
+}
+.main {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-width: 0;
+  min-height: 0;
+  background: var(--sx-surface);
+  border-top-left-radius: var(--ant-border-radius-lg);
+  overflow: hidden;
+}
+.content {
+  overflow: auto;
+  min-width: 0;
+  min-height: 0;
+}
+.page {
+  padding: 28px 36px 36px;
+  max-width: 1240px;
+  margin: 0 auto;
+}
+.page.full {
+  max-width: none;
+  height: 100%;
+  padding: 0;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.muted {
+  color: var(--ant-color-text-tertiary);
+}
+.ellipsis {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* plain surfaces outside antd components */
+
+/* ---------- Thumbnails ---------- */
+.thumb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px;
+}
+.thumb {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: var(--ant-color-fill-quaternary);
+}
+.thumb > img,
+.thumb > video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.thumb.contain > img {
+  object-fit: contain;
+}
+.thumb .tag-left {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  margin: 0;
+}
+.thumb .tag-right {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  margin: 0;
+}
+.duration {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  font-size: var(--ant-font-size-sm);
+  padding: 0 6px;
+  border-radius: var(--ant-border-radius-sm);
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Player bar ---------- */
+.player {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(320px, 1.6fr) minmax(200px, 1fr);
+  align-items: center;
+  gap: 16px;
+  height: 72px;
+  padding: 0 20px;
+  border-top: 1px solid var(--ant-color-split);
+}
+.player .center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  font-size: var(--ant-font-size-sm);
+  color: var(--ant-color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.progress .ant-slider {
+  flex: 1;
+  margin: 4px 0;
+}
+.player .right {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+}
+.cover {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: #fff;
+  font-weight: var(--ant-font-weight-strong);
+  background: var(--ant-color-primary);
+}
+.cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.on {
+  color: var(--ant-color-primary) !important;
+}
+
+/* ---------- Monitor picker ---------- */
+.monitors {
+  position: relative;
+  flex-shrink: 0;
+}
+.monitor {
+  position: absolute;
+  border-radius: var(--ant-border-radius-sm);
+  border: 1px solid var(--ant-color-border);
+  background: var(--ant-color-fill-tertiary);
+  display: grid;
+  place-items: center;
+  font-weight: var(--ant-font-weight-strong);
+  overflow: hidden;
+  cursor: pointer;
+  transition: all var(--sx-dur) var(--sx-ease);
+}
+.monitor.selected {
+  border-color: var(--ant-color-primary);
+  box-shadow: 0 0 0 1px var(--ant-color-primary);
+}
+.monitor > span {
+  position: relative;
+}
+.monitor:has(.monitor-fill) > span {
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+/* ---------- Settings ---------- */
+.swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  outline: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  transition: all var(--sx-dur) var(--sx-ease);
+}
+.swatch.active {
+  outline-color: var(--ant-color-text);
+  outline-offset: 1px;
+}
+
+.card-selected {
+  border-color: var(--ant-color-primary) !important;
+  box-shadow: 0 0 0 1px var(--ant-color-primary);
+}
+.thumb .tag-left {
+  z-index: 1;
+}
+.window-thumb {
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: #000;
+}
+
+/* antd sets explicit weights on these; route them through the user's weight */
+.ant-menu-item,
+.ant-segmented-item,
+.ant-select-selector,
+.ant-input,
+.ant-card-meta-description,
+.ant-list-item-meta-description,
+.ant-tag {
+  font-weight: var(--sx-font-weight, 400);
+}
+.ant-menu-item .sx-icon {
+  color: inherit;
+}

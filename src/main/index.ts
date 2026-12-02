@@ -1,0 +1,51 @@
+import { app, nativeTheme, screen, systemPreferences } from 'electron'
+import { getSettings } from './store'
+import { registerHotkeys } from './hotkeys'
+import { applySettingsSideEffects, registerIpc } from './ipc'
+import { createTray } from './tray'
+import { broadcast, getSystemInfo } from './windows/common'
+import { createMainWindow, markQuitting, refreshTitleBarOverlay, showMainWindow } from './windows/mainWindow'
+import { globalShortcut } from 'electron'
+import { registerProtocol, registerSchemes } from './protocol'
+import { initWallpapers, shutdownWallpapers } from './modules/wallpaper/manager'
+import { initMusic } from './modules/music/library'
+
+registerSchemes()
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', () => showMainWindow())
+
+  app.whenReady().then(() => {
+    app.setAppUserModelId('com.suxin.desktop')
+    const settings = getSettings()
+    applySettingsSideEffects(settings)
+    registerProtocol()
+    registerIpc()
+    initMusic()
+    initWallpapers()
+    createMainWindow()
+    createTray()
+    const failed = registerHotkeys(settings.hotkeys)
+    if (failed.length) console.warn('[hotkeys] failed to register:', failed.join(', '))
+
+    const pushSystem = () => {
+      refreshTitleBarOverlay()
+      broadcast('system-changed', getSystemInfo())
+    }
+    nativeTheme.on('updated', pushSystem)
+    systemPreferences.on('accent-color-changed', pushSystem)
+    screen.on('display-added', pushSystem)
+    screen.on('display-removed', pushSystem)
+    screen.on('display-metrics-changed', pushSystem)
+  })
+
+  app.on('before-quit', () => markQuitting())
+  app.on('will-quit', () => {
+    globalShortcut.unregisterAll()
+    shutdownWallpapers()
+  })
+  // Stay alive in the tray when all windows are closed.
+  app.on('window-all-closed', () => {})
+}
