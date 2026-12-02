@@ -28,13 +28,51 @@ export const norm = (a: Pt, b: Pt): Box => ({
   h: Math.abs(a[1] - b[1])
 })
 
+export function shapeBox(s: Shape): Box {
+  const a = s.pts[0]
+  if (s.tool === 'number') {
+    const r = numberRadius(s.width)
+    return { x: a[0] - r, y: a[1] - r, w: r * 2, h: r * 2 }
+  }
+  if (s.tool === 'text') {
+    const size = textSize(s.width)
+    const lines = (s.text ?? '').split('\n')
+    const maxLen = Math.max(1, ...lines.map((l) => l.length))
+    return { x: a[0], y: a[1], w: maxLen * size * 0.9, h: lines.length * size * 1.3 }
+  }
+  let x1 = Infinity
+  let y1 = Infinity
+  let x2 = -Infinity
+  let y2 = -Infinity
+  for (const [x, y] of s.pts) {
+    if (x < x1) x1 = x
+    if (y < y1) y1 = y
+    if (x > x2) x2 = x
+    if (y > y2) y2 = y
+  }
+  const pad = Math.max(6, s.width)
+  return { x: x1 - pad, y: y1 - pad, w: x2 - x1 + pad * 2, h: y2 - y1 + pad * 2 }
+}
+
+export function hitShape(shapes: Shape[], [px, py]: Pt): number {
+  for (let i = shapes.length - 1; i >= 0; i--) {
+    const b = shapeBox(shapes[i])
+    if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) return i
+  }
+  return -1
+}
+
+export function moveShape(s: Shape, dx: number, dy: number): Shape {
+  return { ...s, pts: s.pts.map(([x, y]) => [x + dx, y + dy]) }
+}
+
 /**
  * Draws annotations in CSS-px coordinates onto a context whose transform already maps
  * CSS px to its pixels. `bg` is the frozen frame (physical px) used for mosaic, `scale`
  * converts CSS px to frame px.
  */
-export function drawShapes(ctx: CanvasRenderingContext2D, shapes: Shape[], bg: HTMLCanvasElement, scale: number) {
-  for (const s of shapes) {
+export function drawShapes(ctx: CanvasRenderingContext2D, shapes: Shape[], bg: HTMLCanvasElement, scale: number, selectedIdx = -1) {
+  shapes.forEach((s, idx) => {
     const a = s.pts[0]
     const b = s.pts[s.pts.length - 1]
     ctx.save()
@@ -102,5 +140,14 @@ export function drawShapes(ctx: CanvasRenderingContext2D, shapes: Shape[], bg: H
       s.text.split('\n').forEach((line, i) => ctx.fillText(line, a[0], a[1] + size * 0.15 + i * size * 1.3))
     }
     ctx.restore()
-  }
+    if (idx === selectedIdx) {
+      const b = shapeBox(s)
+      ctx.save()
+      ctx.strokeStyle = '#00f268'
+      ctx.lineWidth = 1.5
+      ctx.setLineDash([4, 4])
+      ctx.strokeRect(b.x, b.y, b.w, b.h)
+      ctx.restore()
+    }
+  })
 }

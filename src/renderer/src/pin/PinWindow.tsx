@@ -6,6 +6,8 @@ import { useEffect, useRef, useState, type PointerEvent, type WheelEvent } from 
  */
 export function PinWindow() {
   const [src, setSrc] = useState<string | null>(null)
+  const [textBox, setTextBox] = useState<{ title: string; text: string } | null>(null)
+  const [copied, setCopied] = useState(false)
   const drag = useRef<{ dx: number; dy: number } | null>(null)
 
   useEffect(() => {
@@ -15,13 +17,26 @@ export function PinWindow() {
       url = URL.createObjectURL(new Blob([new Uint8Array(img.png)], { type: 'image/png' }))
       setSrc(url)
     })
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && window.suxin.pinClose()
-    window.addEventListener('keydown', onKey)
+    const offText = window.suxin.on('pin-text', (payload) => {
+      setCopied(false)
+      setTextBox(payload)
+    })
     return () => {
-      window.removeEventListener('keydown', onKey)
+      offText()
       if (url) URL.revokeObjectURL(url)
     }
   }, [])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (textBox) setTextBox(null)
+        else window.suxin.pinClose()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [textBox])
 
   const onDown = (e: PointerEvent) => {
     if (e.button !== 0) return
@@ -50,6 +65,66 @@ export function PinWindow() {
       onWheel={onWheel}
     >
       {src && <img src={src} draggable={false} alt="" />}
+      {textBox && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          style={{
+            position: 'fixed',
+            inset: 8,
+            background: 'rgba(20, 20, 22, 0.92)',
+            color: '#fff',
+            borderRadius: 8,
+            padding: 10,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+            backdropFilter: 'blur(10px)',
+            border: '1px solid rgba(255,255,255,0.14)',
+            fontSize: 13
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 600 }}>
+            <span>{textBox.title}</span>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  window.suxin.copyText(textBox.text)
+                  setCopied(true)
+                  setTimeout(() => setCopied(false), 1200)
+                }}
+                style={{ cursor: 'pointer', border: 'none', borderRadius: 4, padding: '2px 8px', background: '#00f268', color: '#000', fontWeight: 600 }}
+              >
+                {copied ? '已复制' : '复制'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTextBox(null)}
+                style={{ cursor: 'pointer', border: 'none', borderRadius: 4, padding: '2px 8px', background: 'rgba(255,255,255,0.14)', color: '#fff' }}
+              >
+                关闭
+              </button>
+            </div>
+          </div>
+          <textarea
+            readOnly
+            value={textBox.text}
+            style={{
+              flex: 1,
+              resize: 'none',
+              background: 'transparent',
+              border: 'none',
+              outline: 'none',
+              color: '#f0f0f0',
+              fontFamily: 'inherit',
+              fontSize: 13,
+              lineHeight: 1.5,
+              userSelect: 'text'
+            }}
+          />
+        </div>
+      )}
     </div>
   )
 }

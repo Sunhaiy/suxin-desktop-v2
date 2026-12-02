@@ -231,6 +231,45 @@ export interface ScanProgress {
   total: number
 }
 
+/* ---------------- Cloud / SSH ---------------- */
+
+export type SshAuthType = 'password' | 'key'
+
+export interface SshProfile {
+  id: string
+  name: string
+  host: string
+  port: number
+  username: string
+  authType: SshAuthType
+  password?: string
+  privateKeyPath?: string
+}
+
+export interface SshConnectInput {
+  host: string
+  port: number
+  username: string
+  authType: SshAuthType
+  password?: string
+  privateKeyPath?: string
+  passphrase?: string
+  cols?: number
+  rows?: number
+}
+
+/* ---------------- OBS ---------------- */
+
+export interface ObsStatus {
+  connected: boolean
+  url: string
+  recording: boolean
+  paused: boolean
+  scenes: string[]
+  currentScene: string | null
+  error?: string
+}
+
 /* ---------------- IPC surface ---------------- */
 
 /** Result of (re)registering global hotkeys: actions whose accelerator failed to register. */
@@ -251,6 +290,10 @@ export interface MainEvents {
   'wallpaper-config': WallpaperConfig
   'music-changed': Partial<MusicLibrary>
   'music-scan': ScanProgress
+  'ssh-data': { id: string; data: string }
+  'ssh-status': { id: string; status: 'connected' | 'closed' | 'error'; message?: string }
+  'obs-status': ObsStatus
+  'pin-text': { title: string; text: string }
 }
 
 /** API exposed on window.suxin by the preload script. */
@@ -273,6 +316,8 @@ export interface SuxinApi {
   finishCapture(result: CaptureFinish): void
   listCaptures(): Promise<CaptureItem[]>
   captureItemAction(id: string, action: CaptureItemAction): Promise<void>
+  ocrImage(png: Uint8Array): Promise<string>
+  translateText(text: string, to?: string): Promise<string>
 
   // pinned image window
   getPinImage(): Promise<PinImage | null>
@@ -319,6 +364,23 @@ export interface SuxinApi {
   addToPlaylist(id: string, trackIds: string[]): Promise<void>
   removeFromPlaylist(id: string, trackIds: string[]): Promise<void>
   revealTrack(trackId: string): void
+
+  // cloud / ssh
+  sshListProfiles(): Promise<SshProfile[]>
+  sshSaveProfile(profile: Omit<SshProfile, 'id'> & { id?: string }): Promise<SshProfile[]>
+  sshRemoveProfile(id: string): Promise<SshProfile[]>
+  sshPickKey(): Promise<string | null>
+  sshConnect(opts: SshConnectInput): Promise<string>
+  sshWrite(id: string, data: string): void
+  sshResize(id: string, cols: number, rows: number): void
+  sshDisconnect(id: string): void
+
+  // obs
+  obsStatus(): Promise<ObsStatus>
+  obsConnect(opts: { url?: string; password?: string }): Promise<ObsStatus>
+  obsDisconnect(): Promise<ObsStatus>
+  obsSetScene(scene: string): Promise<ObsStatus>
+  obsRecord(action: 'start' | 'stop' | 'pause' | 'resume'): Promise<ObsStatus>
 
   on<K extends keyof MainEvents>(channel: K, listener: (payload: MainEvents[K]) => void): () => void
 }

@@ -9,6 +9,8 @@ import { globalShortcut } from 'electron'
 import { registerProtocol, registerSchemes } from './protocol'
 import { initWallpapers, shutdownWallpapers } from './modules/wallpaper/manager'
 import { initMusic } from './modules/music/library'
+import { initSsh, shutdownSsh } from './modules/cloud/ssh'
+import { initObs, shutdownObs } from './modules/record/obs'
 
 registerSchemes()
 
@@ -25,6 +27,8 @@ if (!app.requestSingleInstanceLock()) {
     registerIpc()
     initMusic()
     initWallpapers()
+    initSsh()
+    initObs()
     createMainWindow()
     createTray()
     const failed = registerHotkeys(settings.hotkeys)
@@ -45,6 +49,8 @@ if (!app.requestSingleInstanceLock()) {
   app.on('will-quit', () => {
     globalShortcut.unregisterAll()
     shutdownWallpapers()
+    shutdownSsh()
+    shutdownObs()
   })
   // Stay alive in the tray when all windows are closed.
   app.on('window-all-closed', () => {})

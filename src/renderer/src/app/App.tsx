@@ -4,7 +4,7 @@ import { PlayerBar } from '@/layout/PlayerBar'
 import { Sidebar } from '@/layout/Sidebar'
 import { TopBar } from '@/layout/TopBar'
 import { CapturePage } from '@/pages/Capture'
-import { FrpPage } from '@/pages/Frp'
+import { CloudPage } from '@/pages/Cloud'
 import { HomePage } from '@/pages/Home'
 import { MusicPage } from '@/pages/Music'
 import { NowPlayingPage } from '@/pages/NowPlaying'
@@ -39,7 +39,8 @@ function Shell() {
             <Route path="/wallpaper" element={<WallpaperPage />} />
             <Route path="/music" element={<MusicPage />} />
             <Route path="/now-playing" element={<NowPlayingPage />} />
-            <Route path="/frp" element={<FrpPage />} />
+            <Route path="/cloud" element={<CloudPage />} />
+            <Route path="/frp" element={<Navigate to="/cloud" replace />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Routes>
         </main>

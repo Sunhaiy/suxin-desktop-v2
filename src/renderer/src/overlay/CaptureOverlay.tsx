@@ -1,23 +1,26 @@
-import { Button, Tooltip } from 'antd'
+import { Button, Input, Spin, Tooltip } from 'antd'
 import {
   ArrowUpRight01Icon,
   BlurIcon,
   Cancel01Icon,
   CircleIcon,
+  Copy01Icon,
   FloppyDiskIcon,
   OneCircleIcon,
   PencilEdit01Icon,
   PinIcon,
   RecordIcon,
+  ScanIcon,
   Square01Icon,
   TextFontIcon,
   Tick02Icon,
+  TranslateIcon,
   Undo02Icon
 } from '@hugeicons/core-free-icons'
 import { Icon } from '@/components/Icon'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactElement } from 'react'
 import type { CaptureAction, CaptureFrame } from '@shared/ipc-types'
-import { drawShapes, FONT, norm, textSize, type Box, type Pt, type Shape, type Tool } from './draw'
+import { drawShapes, FONT, hitShape, moveShape, norm, textSize, type Box, type Pt, type Shape, type Tool } from './draw'
 
 type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'
 type Drag =
@@ -25,6 +28,7 @@ type Drag =
   | { kind: 'move'; origin: Pt; start: Box }
   | { kind: 'resize'; handle: Handle; start: Box; origin: Pt }
   | { kind: 'draw' }
+  | { kind: 'moveShape'; idx: number; origin: Pt; start: Shape }
 
 const params = new URLSearchParams(location.search)
 const MODE = params.get('mode') ?? 'region'
@@ -113,10 +117,12 @@ export function CaptureOverlay() {
   const [stroke, setStroke] = useState(COLORS[0])
   const [width, setWidth] = useState(WIDTHS[1])
   const [shapes, setShapes] = useState<Shape[]>([])
+  const [selectedShape, setSelectedShape] = useState(-1)
   const [editing, setEditing] = useState<{ at: Pt; value: string } | null>(null)
   const [tbSize, setTbSize] = useState({ w: 600, h: 40 })
   const [busy, setBusy] = useState(false)
   const [copiedColor, setCopiedColor] = useState(false)
+  const [ocrPanel, setOcrPanel] = useState<{ loading: boolean; title: string; text: string; translated?: string } | null>(null)
 
   const W = window.innerWidth
   const H = window.innerHeight
@@ -137,10 +143,15 @@ export function CaptureOverlay() {
   // ---- annotation layer ----
   useEffect(() => {
     const c = annRef.current
-    const bg = bgRef.current
-    if (!c || !bg || !frame) return
+    if (!c || !frame) return
     c.width = Math.round(W * scale)
     c.height = Math.round(H * scale)
+  }, [frame, W, H, scale])
+
+  useEffect(() => {
+    const c = annRef.current
+    const bg = bgRef.current
+    if (!c || !bg || !frame) return
     const ctx = c.getContext('2d')!
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
     ctx.clearRect(0, 0, W, H)
@@ -149,9 +160,9 @@ export function CaptureOverlay() {
     ctx.beginPath()
     ctx.rect(sel.x, sel.y, sel.w, sel.h)
     ctx.clip()
-    drawShapes(ctx, shapes, bg, scale)
+    drawShapes(ctx, shapes, bg, scale, selectedShape)
     ctx.restore()
-  }, [shapes, sel, frame, W, H, scale])
+  }, [shapes, sel, selectedShape, frame, W, H, scale])
 
   // ---- magnifier + colour under cursor ----
   useEffect(() => {
@@ -182,33 +193,57 @@ export function CaptureOverlay() {
     })
   }, [stroke, width])
 
+  const renderSelectionPng = useCallback(async (): Promise<Uint8Array | null> => {
+    const bg = bgRef.current
+    if (!bg || !sel || sel.w < 1 || sel.h < 1) return null
+    const all = editing?.value.trim() ? [...shapes, { tool: 'text' as const, color: stroke, width, pts: [editing.at], text: editing.value }] : shapes
+    // Fractional scaling (e.g. 150%) makes CSS size × scale overshoot the real frame by a pixel or two.
+    const sx = Math.min(Math.round(sel.x * scale), bg.width - 1)
+    const sy = Math.min(Math.round(sel.y * scale), bg.height - 1)
+    const out = document.createElement('canvas')
+    out.width = Math.max(1, Math.min(Math.round(sel.w * scale), bg.width - sx))
+    out.height = Math.max(1, Math.min(Math.round(sel.h * scale), bg.height - sy))
+    const ctx = out.getContext('2d')!
+    ctx.drawImage(bg, sx, sy, out.width, out.height, 0, 0, out.width, out.height)
+    ctx.setTransform(scale, 0, 0, scale, -sel.x * scale, -sel.y * scale)
+    drawShapes(ctx, all, bg, scale)
+    const blob = await new Promise<Blob | null>((r) => out.toBlob(r, 'image/png'))
+    if (!blob) return null
+    return new Uint8Array(await blob.arrayBuffer())
+  }, [sel, shapes, editing, stroke, width, scale])
+
   // ---- export selection (+ annotations) as PNG and hand it to main ----
   const finish = useCallback(
     async (action: CaptureAction) => {
-      const bg = bgRef.current
-      if (!bg || !sel || sel.w < 1 || sel.h < 1 || busy) return
+      if (!sel || sel.w < 1 || sel.h < 1 || busy) return
       setBusy(true)
       if (action === 'record') {
         window.suxin.finishCapture({ action, png: new Uint8Array(0), rect: { x: sel.x, y: sel.y, width: sel.w, height: sel.h } })
         return
       }
-      const all = editing?.value.trim() ? [...shapes, { tool: 'text' as const, color: stroke, width, pts: [editing.at], text: editing.value }] : shapes
-      // Fractional scaling (e.g. 150%) makes CSS size × scale overshoot the real frame by a pixel or two.
-      const sx = Math.min(Math.round(sel.x * scale), bg.width - 1)
-      const sy = Math.min(Math.round(sel.y * scale), bg.height - 1)
-      const out = document.createElement('canvas')
-      out.width = Math.max(1, Math.min(Math.round(sel.w * scale), bg.width - sx))
-      out.height = Math.max(1, Math.min(Math.round(sel.h * scale), bg.height - sy))
-      const ctx = out.getContext('2d')!
-      ctx.drawImage(bg, sx, sy, out.width, out.height, 0, 0, out.width, out.height)
-      ctx.setTransform(scale, 0, 0, scale, -sel.x * scale, -sel.y * scale)
-      drawShapes(ctx, all, bg, scale)
-      const blob = await new Promise<Blob | null>((r) => out.toBlob(r, 'image/png'))
-      if (!blob) return setBusy(false)
-      const png = new Uint8Array(await blob.arrayBuffer())
+      const png = await renderSelectionPng()
+      if (!png) return setBusy(false)
       window.suxin.finishCapture({ action, png, rect: { x: sel.x, y: sel.y, width: sel.w, height: sel.h } })
     },
-    [sel, shapes, editing, stroke, width, scale, busy]
+    [sel, busy, renderSelectionPng]
+  )
+
+  const runOcr = useCallback(
+    async (andTranslate: boolean) => {
+      const png = await renderSelectionPng()
+      if (!png) return
+      setOcrPanel({ loading: true, title: andTranslate ? '截图翻译' : '文字识别', text: '' })
+      try {
+        const text = await window.suxin.ocrImage(png)
+        if (!text) return setOcrPanel({ loading: false, title: andTranslate ? '截图翻译' : '文字识别', text: '（未识别到文字）' })
+        if (!andTranslate) return setOcrPanel({ loading: false, title: '文字识别', text })
+        const translated = await window.suxin.translateText(text)
+        setOcrPanel({ loading: false, title: '截图翻译', text, translated: translated || text })
+      } catch (err) {
+        setOcrPanel({ loading: false, title: '识别失败', text: err instanceof Error ? err.message : String(err) })
+      }
+    },
+    [renderSelectionPng]
   )
 
   // ---- keyboard ----
@@ -232,7 +267,15 @@ export function CaptureOverlay() {
       if (e.key === 'Enter' || (e.ctrlKey && e.key.toLowerCase() === 'c')) return void finish('copy')
       if (e.ctrlKey && e.key.toLowerCase() === 's') return void finish('save')
       if (e.ctrlKey && e.key.toLowerCase() === 't') return void finish('pin')
-      if (e.ctrlKey && e.key.toLowerCase() === 'z') return setShapes((s) => s.slice(0, -1))
+      if (e.ctrlKey && e.key.toLowerCase() === 'z') {
+        setSelectedShape(-1)
+        return setShapes((s) => s.slice(0, -1))
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedShape >= 0) {
+        setShapes((s) => s.filter((_, i) => i !== selectedShape))
+        setSelectedShape(-1)
+        return
+      }
       if (e.key.toLowerCase() === 'c' && !e.ctrlKey && color) {
         window.suxin.copyText(color.split('|')[0])
         setCopiedColor(true)
@@ -248,7 +291,7 @@ export function CaptureOverlay() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [editing, finish, color, sel, W, H])
+  }, [editing, finish, color, sel, selectedShape, W, H])
 
   useEffect(() => {
     if (editing) setTimeout(() => textRef.current?.focus(), 0)
@@ -273,6 +316,7 @@ export function CaptureOverlay() {
     const p = pt(e)
     e.currentTarget.setPointerCapture(e.pointerId)
     if (sel && tool && inside(sel, p)) {
+      setSelectedShape(-1)
       if (tool === 'text') return setEditing({ at: p, value: '' })
       if (tool === 'number') {
         const n = shapes.filter((s) => s.tool === 'number').length + 1
@@ -281,8 +325,18 @@ export function CaptureOverlay() {
       setShapes([...shapes, { tool, color: stroke, width, pts: [p, p] }])
       return setDrag({ kind: 'draw' })
     }
-    if (sel && inside(sel, p) && !tool) return setDrag({ kind: 'move', origin: p, start: sel })
+    if (sel && inside(sel, p) && !tool) {
+      const hit = hitShape(shapes, p)
+      if (hit >= 0) {
+        setSelectedShape(hit)
+        return setDrag({ kind: 'moveShape', idx: hit, origin: p, start: shapes[hit] })
+      }
+      setSelectedShape(-1)
+      return setDrag({ kind: 'move', origin: p, start: sel })
+    }
     if (sel && shapes.length) return // don't lose annotations on a stray click outside
+    setSelectedShape(-1)
+    setOcrPanel(null)
     setTool(null)
     setShapes([])
     setSel(null)
@@ -305,6 +359,10 @@ export function CaptureOverlay() {
       setSel({ ...drag.start, x: nx, y: ny })
     } else if (drag.kind === 'resize') {
       setSel(clampBox(resize(drag.start, drag.handle, p[0] - drag.origin[0], p[1] - drag.origin[1]), W, H))
+    } else if (drag.kind === 'moveShape') {
+      const dx = p[0] - drag.origin[0]
+      const dy = p[1] - drag.origin[1]
+      setShapes((list) => list.map((s, i) => (i === drag.idx ? moveShape(drag.start, dx, dy) : s)))
     } else {
       setShapes((list) => {
         const last = list[list.length - 1]
@@ -452,6 +510,12 @@ export function CaptureOverlay() {
           <Tooltip title="撤销 Ctrl+Z">
             <Button type="text" icon={<Icon icon={Undo02Icon} />} disabled={!shapes.length} onClick={() => setShapes(shapes.slice(0, -1))} />
           </Tooltip>
+          <Tooltip title="文字识别 (OCR)">
+            <Button type="text" icon={<Icon icon={ScanIcon} />} onClick={() => void runOcr(false)} />
+          </Tooltip>
+          <Tooltip title="一键翻译">
+            <Button type="text" icon={<Icon icon={TranslateIcon} />} onClick={() => void runOcr(true)} />
+          </Tooltip>
           <div className="sep" />
           <Tooltip title="钉到桌面 Ctrl+T">
             <Button type="text" icon={<Icon icon={PinIcon} />} onClick={() => finish('pin')} />
@@ -465,6 +529,48 @@ export function CaptureOverlay() {
           <Tooltip title="复制 Enter / 双击">
             <Button type="primary" icon={<Icon icon={Tick02Icon} />} onClick={() => finish('copy')} />
           </Tooltip>
+        </div>
+      )}
+
+      {ocrPanel && sel && (
+        <div
+          className="cap-toolbar"
+          onPointerDown={(e) => e.stopPropagation()}
+          style={{
+            left: Math.min(Math.max(sel.x, 8), W - 380),
+            top: tbTop + tbSize.h + 190 < H ? tbTop + tbSize.h + 8 : Math.max(8, tbTop - 190),
+            width: 360,
+            flexDirection: 'column',
+            alignItems: 'stretch',
+            padding: 10,
+            gap: 8
+          }}
+        >
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <span style={{ fontWeight: 600 }}>{ocrPanel.title}</span>
+            <div className="row" style={{ gap: 4 }}>
+              {!ocrPanel.loading && (
+                <Tooltip title="复制结果">
+                  <Button
+                    size="small"
+                    type="text"
+                    icon={<Icon icon={Copy01Icon} />}
+                    onClick={() => window.suxin.copyText(ocrPanel.translated ?? ocrPanel.text)}
+                  />
+                </Tooltip>
+              )}
+              <Button size="small" type="text" icon={<Icon icon={Cancel01Icon} />} onClick={() => setOcrPanel(null)} />
+            </div>
+          </div>
+          {ocrPanel.loading ? (
+            <div style={{ padding: 16, textAlign: 'center' }}><Spin size="small" /></div>
+          ) : (
+            <Input.TextArea
+              readOnly
+              autoSize={{ minRows: 2, maxRows: 7 }}
+              value={ocrPanel.translated ? `${ocrPanel.translated}\n\n--- 原文 ---\n${ocrPanel.text}` : ocrPanel.text}
+            />
+          )}
         </div>
       )}
     </div>

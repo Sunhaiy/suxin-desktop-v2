@@ -1,7 +1,8 @@
-import { BrowserWindow, ipcMain, Menu, screen, type NativeImage } from 'electron'
+import { BrowserWindow, ipcMain, Menu, Notification, screen, type NativeImage } from 'electron'
 import { copyImage } from './clipboard'
 import type { PinImage, Rect } from '@shared/ipc-types'
 import { loadPage, secureWebPrefs } from '../../windows/common'
+import { ocrImage, translateText } from './ocr'
 import { saveAsDialog } from './output'
 
 interface Pin {
@@ -100,6 +101,32 @@ export function registerPinIpc() {
     Menu.buildFromTemplate([
       { label: '复制', click: () => copyImage(pin.image) },
       { label: '另存为…', click: () => saveAsDialog(pin.image) },
+      { type: 'separator' },
+      {
+        label: '识别文字 (OCR)',
+        click: async () => {
+          try {
+            const text = await ocrImage(pin.image.toPNG())
+            if (!text) return new Notification({ title: '文字识别', body: '未识别到文字' }).show()
+            pin.win.webContents.send('pin-text', { title: '识别文字', text })
+          } catch (err) {
+            new Notification({ title: '识别失败', body: err instanceof Error ? err.message : String(err) }).show()
+          }
+        }
+      },
+      {
+        label: '一键翻译',
+        click: async () => {
+          try {
+            const text = await ocrImage(pin.image.toPNG())
+            if (!text) return new Notification({ title: '截图翻译', body: '未识别到可翻译的文字' }).show()
+            const translated = await translateText(text)
+            pin.win.webContents.send('pin-text', { title: '翻译结果', text: translated || text })
+          } catch (err) {
+            new Notification({ title: '翻译失败', body: err instanceof Error ? err.message : String(err) }).show()
+          }
+        }
+      },
       { type: 'separator' },
       { label: '原始大小', click: () => applyZoom(pin, 1, 0, 0) },
       { label: '不透明度 100%', click: () => pin.win.setOpacity(1) },

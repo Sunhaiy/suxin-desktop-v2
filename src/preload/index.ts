@@ -12,7 +12,11 @@ const allowedEvents: (keyof MainEvents)[] = [
   'wallpapers-changed',
   'wallpaper-config',
   'music-changed',
-  'music-scan'
+  'music-scan',
+  'ssh-data',
+  'ssh-status',
+  'obs-status',
+  'pin-text'
 ]
 
 const invoke = (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args)
@@ -36,6 +40,8 @@ const api: SuxinApi = {
   finishCapture: (result) => send('capture:finish', result),
   listCaptures: () => invoke('capture:list'),
   captureItemAction: (id, action) => invoke('capture:item', id, action),
+  ocrImage: (png) => invoke('capture:ocr', png),
+  translateText: (text, to) => invoke('capture:translate', text, to),
 
   getPinImage: () => invoke('pin:image'),
   pinMove: (x, y) => send('pin:move', x, y),
@@ -76,6 +82,21 @@ const api: SuxinApi = {
   addToPlaylist: (id, ids) => invoke('music:pl-add', id, ids),
   removeFromPlaylist: (id, ids) => invoke('music:pl-remove', id, ids),
   revealTrack: (id) => send('music:reveal', id),
+
+  sshListProfiles: () => invoke('ssh:profiles'),
+  sshSaveProfile: (profile) => invoke('ssh:save-profile', profile),
+  sshRemoveProfile: (id) => invoke('ssh:remove-profile', id),
+  sshPickKey: () => invoke('ssh:pick-key'),
+  sshConnect: (opts) => invoke('ssh:connect', opts),
+  sshWrite: (id, data) => send('ssh:write', id, data),
+  sshResize: (id, cols, rows) => send('ssh:resize', id, cols, rows),
+  sshDisconnect: (id) => send('ssh:disconnect', id),
+
+  obsStatus: () => invoke('obs:status'),
+  obsConnect: (opts) => invoke('obs:connect', opts),
+  obsDisconnect: () => invoke('obs:disconnect'),
+  obsSetScene: (scene) => invoke('obs:scene', scene),
+  obsRecord: (action) => invoke('obs:record', action),
 
   on: (channel, listener) => {
     if (!allowedEvents.includes(channel)) return () => {}

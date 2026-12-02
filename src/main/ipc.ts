@@ -9,6 +9,7 @@ import { closeCaptureOverlay, finishCapture, getOverlayFrame, openCaptureOverlay
 import { listCaptures } from './modules/capture/history'
 import { coversDir } from './modules/music/library'
 import { captureItemAction } from './modules/capture/output'
+import { ocrImage, translateText } from './modules/capture/ocr'
 import { registerPinIpc } from './modules/capture/pin'
 import { registerRecordIpc, startRecording } from './modules/record/recorder'
 import { showMainWindow } from './windows/mainWindow'
@@ -82,6 +83,14 @@ export function registerIpc() {
   ipcMain.handle('capture:list', () => listCaptures())
   ipcMain.handle('capture:item', (_e, id: string, action: CaptureItemAction) => {
     if (typeof id === 'string' && ITEM_ACTIONS.includes(action)) return captureItemAction(id, action)
+  })
+  ipcMain.handle('capture:ocr', (_e, png: Uint8Array) => {
+    if (!(png instanceof Uint8Array) || png.byteLength > MAX_PNG_BYTES) throw new Error('无效图片数据')
+    return ocrImage(png)
+  })
+  ipcMain.handle('capture:translate', (_e, text: string, to?: string) => {
+    if (typeof text !== 'string' || text.length > 20_000) throw new Error('文本过长')
+    return translateText(text, typeof to === 'string' ? to : undefined)
   })
   ipcMain.handle('dialog:folder', async (e, defaultPath?: string) => {
     const { BrowserWindow } = await import('electron')
