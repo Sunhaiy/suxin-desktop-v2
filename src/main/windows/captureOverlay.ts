@@ -98,12 +98,11 @@ export async function getOverlayFrame(webContentsId: number): Promise<CaptureFra
   if (!o) return null
   const f = o.frame ?? (await o.frameReady)
   if (!f) return null
-  const { width, height } = f.image.getSize()
   return {
-    width,
-    height,
+    width: f.width,
+    height: f.height,
     scale: f.display.scaleFactor,
-    data: f.image.toBitmap(),
+    data: f.bitmap,
     windows: f.windows
   }
 }
