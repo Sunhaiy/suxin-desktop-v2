@@ -270,6 +270,75 @@ export interface ObsStatus {
   error?: string
 }
 
+/* ---------------- Mail ---------------- */
+
+export type MailProvider = 'gmail' | 'outlook' | 'qq' | 'custom'
+
+export interface MailAccount {
+  id: string
+  provider: MailProvider
+  name: string
+  email: string
+  imapHost: string
+  imapPort: number
+  smtpHost: string
+  smtpPort: number
+  smtpSecure: boolean
+}
+
+export interface MailAccountInput {
+  provider: MailProvider
+  name?: string
+  email: string
+  password: string
+  imapHost?: string
+  imapPort?: number
+  smtpHost?: string
+  smtpPort?: number
+  smtpSecure?: boolean
+}
+
+export interface MailFolder {
+  path: string
+  name: string
+  specialUse?: string
+  unread: number
+  total: number
+}
+
+export interface MailSummary {
+  uid: number
+  subject: string
+  from: string
+  date: number
+  seen: boolean
+  flagged: boolean
+  hasAttachments: boolean
+}
+
+export interface MailAttachment {
+  index: number
+  filename: string
+  contentType: string
+  size: number
+}
+
+export interface MailDetail extends MailSummary {
+  to: string
+  cc?: string
+  html?: string
+  text?: string
+  attachments: MailAttachment[]
+}
+
+export interface MailSendInput {
+  accountId: string
+  to: string
+  cc?: string
+  subject: string
+  text: string
+}
+
 /* ---------------- IPC surface ---------------- */
 
 /** Result of (re)registering global hotkeys: actions whose accelerator failed to register. */
@@ -296,6 +365,7 @@ export interface MainEvents {
   'ssh-status': { id: string; status: 'connected' | 'closed' | 'error'; message?: string }
   'obs-status': ObsStatus
   'pin-text': { title: string; text: string }
+  'mail-accounts': MailAccount[]
 }
 
 /** API exposed on window.suxin by the preload script. */
@@ -383,6 +453,18 @@ export interface SuxinApi {
   obsDisconnect(): Promise<ObsStatus>
   obsSetScene(scene: string): Promise<ObsStatus>
   obsRecord(action: 'start' | 'stop' | 'pause' | 'resume'): Promise<ObsStatus>
+
+  // mail
+  mailListAccounts(): Promise<MailAccount[]>
+  mailAddAccount(input: MailAccountInput): Promise<MailAccount[]>
+  mailRemoveAccount(id: string): Promise<MailAccount[]>
+  mailListFolders(accountId: string): Promise<MailFolder[]>
+  mailListMessages(accountId: string, folder: string, page?: number): Promise<{ items: MailSummary[]; total: number }>
+  mailGetMessage(accountId: string, folder: string, uid: number): Promise<MailDetail | null>
+  mailSetFlags(accountId: string, folder: string, uid: number, patch: { seen?: boolean; flagged?: boolean }): Promise<void>
+  mailDeleteMessage(accountId: string, folder: string, uid: number): Promise<void>
+  mailSend(input: MailSendInput): Promise<void>
+  mailSaveAttachment(accountId: string, folder: string, uid: number, index: number): Promise<string | null>
 
   on<K extends keyof MainEvents>(channel: K, listener: (payload: MainEvents[K]) => void): () => void
 }

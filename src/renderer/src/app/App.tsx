@@ -6,6 +6,7 @@ import { TopBar } from '@/layout/TopBar'
 import { CapturePage } from '@/pages/Capture'
 import { CloudPage } from '@/pages/Cloud'
 import { HomePage } from '@/pages/Home'
+import { MailPage } from '@/pages/Mail'
 import { MusicPage } from '@/pages/Music'
 import { NowPlayingPage } from '@/pages/NowPlaying'
 import { SettingsPage } from '@/pages/Settings'
@@ -39,6 +40,7 @@ function Shell() {
             <Route path="/wallpaper" element={<WallpaperPage />} />
             <Route path="/music" element={<MusicPage />} />
             <Route path="/now-playing" element={<NowPlayingPage />} />
+            <Route path="/mail" element={<MailPage />} />
             <Route path="/cloud" element={<CloudPage />} />
             <Route path="/frp" element={<Navigate to="/cloud" replace />} />
             <Route path="/settings" element={<SettingsPage />} />

@@ -13,6 +13,7 @@ const PAGES: [string, string][] = [
   ['截图录屏', '/capture'],
   ['个性化', '/wallpaper'],
   ['本地音乐', '/music'],
+  ['邮件', '/mail'],
   ['Cloud', '/cloud'],
   ['设置', '/settings']
 ]

@@ -12,6 +12,7 @@ import { initWallpapers, shutdownWallpapers } from './modules/wallpaper/manager'
 import { initMusic } from './modules/music/library'
 import { initSsh, shutdownSsh } from './modules/cloud/ssh'
 import { initObs, shutdownObs } from './modules/record/obs'
+import { initMail } from './modules/mail/manager'
 
 registerSchemes()
 
@@ -30,6 +31,7 @@ if (!app.requestSingleInstanceLock()) {
     initWallpapers()
     initSsh()
     initObs()
+    initMail()
     createMainWindow()
     createTray()
     const failed = registerHotkeys(settings.hotkeys)

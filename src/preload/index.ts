@@ -18,7 +18,8 @@ const allowedEvents: (keyof MainEvents)[] = [
   'ssh-data',
   'ssh-status',
   'obs-status',
-  'pin-text'
+  'pin-text',
+  'mail-accounts'
 ]
 
 const invoke = (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args)
@@ -99,6 +100,17 @@ const api: SuxinApi = {
   obsDisconnect: () => invoke('obs:disconnect'),
   obsSetScene: (scene) => invoke('obs:scene', scene),
   obsRecord: (action) => invoke('obs:record', action),
+
+  mailListAccounts: () => invoke('mail:accounts'),
+  mailAddAccount: (input) => invoke('mail:add', input),
+  mailRemoveAccount: (id) => invoke('mail:remove', id),
+  mailListFolders: (accountId) => invoke('mail:folders', accountId),
+  mailListMessages: (accountId, folder, page) => invoke('mail:messages', accountId, folder, page),
+  mailGetMessage: (accountId, folder, uid) => invoke('mail:message', accountId, folder, uid),
+  mailSetFlags: (accountId, folder, uid, patch) => invoke('mail:flags', accountId, folder, uid, patch),
+  mailDeleteMessage: (accountId, folder, uid) => invoke('mail:delete', accountId, folder, uid),
+  mailSend: (input) => invoke('mail:send', input),
+  mailSaveAttachment: (accountId, folder, uid, index) => invoke('mail:attachment', accountId, folder, uid, index),
 
   on: (channel, listener) => {
     if (!allowedEvents.includes(channel)) return () => {}
