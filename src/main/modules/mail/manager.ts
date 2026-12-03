@@ -1,4 +1,4 @@
-import { app, dialog, ipcMain, safeStorage } from 'electron'
+import { app, dialog, ipcMain, safeStorage, session } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -75,11 +75,38 @@ function getAccount(id: string): StoredAccount {
   return a
 }
 
-function makeClient(a: { imapHost: string; imapPort: number; email: string }, pass: string) {
+async function resolveImapProxy(host: string, port: number): Promise<string | undefined> {
+  try {
+    const res = await session.defaultSession.resolveProxy(`https://${host}:${port}`)
+    const first = res.split(';')[0]?.trim()
+    if (!first || first === 'DIRECT') return undefined
+    const [kind, addr] = first.split(/\s+/)
+    if (!addr) return undefined
+    if (kind === 'PROXY' || kind === 'HTTPS' || kind === 'HTTP') return `http://${addr}`
+    if (kind === 'SOCKS' || kind === 'SOCKS5') return `socks5://${addr}`
+    if (kind === 'SOCKS4') return `socks4://${addr}`
+  } catch {
+    /* ignore */
+  }
+  return undefined
+}
+
+function formatImapError(err: unknown): string {
+  const e = err as { responseText?: string; response?: string; message?: string; code?: string }
+  const detail = e?.responseText || e?.response || e?.message || String(err)
+  if (/AUTHENTICATIONFAILED|Invalid credentials/i.test(detail)) {
+    return `认证失败（请确认邮箱地址与应用专用密码/授权码是否正确，且已在邮箱设置中开启 IMAP）：${detail}`
+  }
+  return detail
+}
+
+async function makeClient(a: { imapHost: string; imapPort: number; email: string }, pass: string) {
+  const proxy = await resolveImapProxy(a.imapHost, a.imapPort)
   return new ImapFlow({
     host: a.imapHost,
     port: a.imapPort,
     secure: true,
+    proxy,
     auth: { user: a.email, pass },
     logger: false,
     connectionTimeout: 15_000,
@@ -89,8 +116,12 @@ function makeClient(a: { imapHost: string; imapPort: number; email: string }, pa
 
 async function withImap<T>(accountId: string, fn: (client: ImapFlow) => Promise<T>): Promise<T> {
   const acc = getAccount(accountId)
-  const client = makeClient(acc, decryptSecret(acc))
-  await client.connect()
+  const client = await makeClient(acc, decryptSecret(acc))
+  try {
+    await client.connect()
+  } catch (err) {
+    throw new Error(formatImapError(err))
+  }
   try {
     return await fn(client)
   } finally {
@@ -117,7 +148,8 @@ export function initMail() {
   ipcMain.handle('mail:add', async (_e, input: MailAccountInput) => {
     const provider: MailProvider = ['gmail', 'outlook', 'qq', 'custom'].includes(input.provider) ? input.provider : 'custom'
     const email = String(input.email ?? '').trim()
-    const password = String(input.password ?? '')
+    const rawPass = String(input.password ?? '')
+    const password = provider === 'gmail' || provider === 'qq' ? rawPass.replace(/\s+/g, '') : rawPass
     if (!email || !password) throw new Error('请输入邮箱地址与授权码/密码')
 
     const preset = provider === 'custom' ? null : PRESETS[provider]
@@ -128,9 +160,11 @@ export function initMail() {
     const smtpSecure = input.smtpSecure ?? preset?.smtpSecure ?? smtpPort === 465
     if (!imapHost || !smtpHost) throw new Error('请填写完整的 IMAP / SMTP 服务器地址')
 
-    const testClient = makeClient({ imapHost, imapPort, email }, password)
+    const testClient = await makeClient({ imapHost, imapPort, email }, password)
     try {
       await testClient.connect()
+    } catch (err) {
+      throw new Error(formatImapError(err))
     } finally {
       await testClient.logout().catch(() => {})
     }
